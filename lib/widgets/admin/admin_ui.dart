@@ -94,6 +94,7 @@ class AdminPage extends StatelessWidget {
   final Widget body;
   final bool embedded;
   final Widget? floatingActionButton;
+  final bool showProfileAction;
 
   const AdminPage({
     super.key,
@@ -101,6 +102,7 @@ class AdminPage extends StatelessWidget {
     required this.body,
     this.embedded = false,
     this.floatingActionButton,
+    this.showProfileAction = true,
   });
 
   @override
@@ -148,15 +150,18 @@ class AdminPage extends StatelessWidget {
                   );
                 },
               ),
-              IconButton(
-                tooltip: 'Admin Profile',
-                onPressed: () => openAdmin(
-                  context,
-                  const AdminProfileScreen(),
+              if (showProfileAction) ...[
+                IconButton(
+                  tooltip: 'Admin Profile',
+                  onPressed: () => openAdmin(
+                    context,
+                    const AdminProfileScreen(),
+                  ),
+                  icon: const AdminAvatar(),
                 ),
-                icon: const AdminAvatar(),
-              ),
-              const SizedBox(width: 6),
+                const SizedBox(width: 6),
+              ] else
+                const SizedBox(width: 8),
             ],
           ),
           body: SafeArea(
