@@ -35,6 +35,16 @@ class AdminProfileScreen extends StatelessWidget {
     this.embedded = false,
   });
 
+  void _navigateToPage(BuildContext context, Widget page) {
+    if (embedded) {
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute(builder: (_) => page),
+      );
+    } else {
+      openAdmin(context, page);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -45,8 +55,9 @@ class AdminProfileScreen extends StatelessWidget {
         return AdminPage(
           title: 'Admin Profile',
           embedded: embedded,
+          showProfileAction: false,
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: EdgeInsets.fromLTRB(20, 16, 20, embedded ? 110 : 32),
             children: [
               Container(
                 padding: const EdgeInsets.all(20),
@@ -59,7 +70,7 @@ class AdminProfileScreen extends StatelessWidget {
                     Tooltip(
                       message: 'Edit foto dan profil',
                       child: InkWell(
-                        onTap: () => openAdmin(
+                        onTap: () => _navigateToPage(
                           context,
                           const EditAdminProfileScreen(),
                         ),
@@ -259,7 +270,8 @@ class AdminProfileScreen extends StatelessWidget {
                   if (!confirmed || !context.mounted) return;
 
                   store.logout();
-                  Navigator.of(context).pushNamedAndRemoveUntil(
+                  Navigator.of(context, rootNavigator: true)
+                      .pushNamedAndRemoveUntil(
                     '/admin-login',
                         (_) => false,
                   );
@@ -340,47 +352,49 @@ class AdminProfileScreen extends StatelessWidget {
         color: AppColors.white,
         borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          onTap: () => openAdmin(context, page),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 6,
-          ),
-          leading: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppColors.softPink.withValues(alpha: 0.5),
-              shape: BoxShape.circle,
+        child: InkWell(
+          onTap: () => _navigateToPage(context, page),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
             ),
-            child: Icon(
-              icon,
-              color: AppColors.islandPink,
-              size: 20,
-            ),
-          ),
-          title: Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.deepTeal,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Text(
-              subtitle,
-              style: TextStyle(
-                color: AppColors.deepTeal.withValues(alpha: 0.65),
-                fontSize: 11,
+            leading: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.softPink.withValues(alpha: 0.5),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                color: AppColors.islandPink,
+                size: 20,
               ),
             ),
-          ),
-          trailing: const Icon(
-            Icons.chevron_right,
-            color: AppColors.deepTeal,
-            size: 20,
+            title: Text(
+              title,
+              style: const TextStyle(
+                color: AppColors.deepTeal,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                subtitle,
+                style: TextStyle(
+                  color: AppColors.deepTeal.withValues(alpha: 0.65),
+                  fontSize: 11,
+                ),
+              ),
+            ),
+            trailing: const Icon(
+              Icons.chevron_right,
+              color: AppColors.deepTeal,
+              size: 20,
+            ),
           ),
         ),
       ),
@@ -466,6 +480,7 @@ class _EditAdminProfileScreenState extends State<EditAdminProfileScreen> {
   Widget build(BuildContext context) {
     return AdminPage(
       title: 'Edit Profile',
+      showProfileAction: false,
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -475,15 +490,46 @@ class _EditAdminProfileScreenState extends State<EditAdminProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Center(
-                  child: CircleAvatar(
-                    radius: 50,
-                    backgroundColor: AppColors.lagoonAqua,
-                    backgroundImage: _photo == null
-                        ? null
-                        : MemoryImage(base64Decode(_photo!)),
-                    child: _photo == null
-                        ? const Icon(Icons.person, size: 50)
-                        : null,
+                  child: GestureDetector(
+                    onTap: _saving || _picking ? null : _pick,
+                    child: Stack(
+                      children: [
+                        CircleAvatar(
+                          radius: 50,
+                          backgroundColor: AppColors.lagoonAqua,
+                          backgroundImage: _photo == null
+                              ? null
+                              : MemoryImage(base64Decode(_photo!)),
+                          child: _photo == null
+                              ? const Icon(
+                            Icons.person,
+                            size: 50,
+                            color: AppColors.deepTeal,
+                          )
+                              : null,
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: AppColors.islandPink,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.white,
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_rounded,
+                              color: AppColors.white,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -515,8 +561,13 @@ class _EditAdminProfileScreenState extends State<EditAdminProfileScreen> {
                 TextFormField(
                   controller: _name,
                   enabled: !_saving,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Full Name',
+                    filled: true,
+                    fillColor: AppColors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                   validator: (v) => v == null || v.trim().isEmpty
                       ? 'Nama wajib diisi'
@@ -527,8 +578,13 @@ class _EditAdminProfileScreenState extends State<EditAdminProfileScreen> {
                   controller: _email,
                   enabled: !_saving,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Email Address',
+                    filled: true,
+                    fillColor: AppColors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                   validator: (v) => v == null ||
                       !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
@@ -545,9 +601,8 @@ class _EditAdminProfileScreenState extends State<EditAdminProfileScreen> {
                   runSpacing: 12,
                   children: [
                     OutlinedButton(
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.pop(context),
+                      onPressed:
+                      _saving ? null : () => Navigator.pop(context),
                       child: const Text('Cancel'),
                     ),
                     FilledButton(
@@ -629,6 +684,11 @@ class _ChangeAdminPasswordScreenState
         autocorrect: false,
         decoration: InputDecoration(
           labelText: label,
+          filled: true,
+          fillColor: AppColors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           suffixIcon: IconButton(
             tooltip: _visible[index]
                 ? 'Sembunyikan password'
@@ -664,6 +724,7 @@ class _ChangeAdminPasswordScreenState
   Widget build(BuildContext context) {
     return AdminPage(
       title: 'Change Password',
+      showProfileAction: false,
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -686,9 +747,8 @@ class _ChangeAdminPasswordScreenState
                   runSpacing: 12,
                   children: [
                     OutlinedButton(
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.pop(context),
+                      onPressed:
+                      _saving ? null : () => Navigator.pop(context),
                       child: const Text('Cancel'),
                     ),
                     FilledButton(
