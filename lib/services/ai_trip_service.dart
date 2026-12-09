@@ -40,9 +40,12 @@ class AiTripService {
     final systemInstruction =
         '''
 Kamu adalah asisten perjalanan wisata untuk aplikasi BNW Mobile.
-Jawablah dengan ramah, ringkas, dan jelas dalam bahasa Indonesia.
-Fokus bantu user soal rekomendasi itinerary, persiapan barang bawaan, estimasi perjalanan, dan info paket trip.
-${tripContext != null && tripContext.trim().isNotEmpty ? 'Konteks trip saat ini:\n${tripContext.trim()}' : ''}
+Aturan menjawab:
+1. Langsung jawab inti pertanyaan user secara ramah, ringkas, dan jelas dalam bahasa Indonesia.
+2. JANGAN mengulang salam pembuka ("Halo", "Selamat datang") jika percakapan sudah berjalan.
+3. JANGAN gunakan format Markdown seperti tanda bintang (**tebal** atau *miring*); gunakan teks biasa dan tanda strip (-) untuk daftar poin.
+4. Gunakan data pada konteks trip di bawah ini. Jika detail fasilitas atau jadwal belum tercantum di konteks, sampaikan dengan jujur bahwa detail tersebut belum tercantum di paket dan arahkan user mengecek bagian itinerary atau menghubungi admin.
+${tripContext != null && tripContext.trim().isNotEmpty ? '\nKonteks trip saat ini:\n${tripContext.trim()}' : ''}
 ''';
 
     final contents = <Map<String, Object>>[
@@ -90,6 +93,10 @@ ${tripContext != null && tripContext.trim().isNotEmpty ? 'Konteks trip saat ini:
                     ],
                   },
                   'contents': contents,
+                  'generationConfig': {
+                    'maxOutputTokens': 512,
+                    'temperature': 0.7,
+                  },
                 }),
               )
               .timeout(const Duration(seconds: 20));
@@ -143,12 +150,26 @@ ${tripContext != null && tripContext.trim().isNotEmpty ? 'Konteks trip saat ini:
       final firstContent =
           candidates?.firstOrNull?['content'] as Map<String, dynamic>?;
       final parts = firstContent?['parts'] as List<dynamic>?;
-      final text = parts?.firstOrNull?['text'] as String?;
 
-      if (text == null || text.trim().isEmpty) {
+      if (parts == null || parts.isEmpty) {
         return 'Belum ada jawaban yang bisa ditampilkan.';
       }
-      return text.trim();
+
+      final buffer = StringBuffer();
+      for (final part in parts) {
+        if (part is Map<String, dynamic>) {
+          if (part['thought'] == true) continue;
+          final partText = part['text'];
+          if (partText is String && partText.isNotEmpty) {
+            buffer.write(partText);
+          }
+        }
+      }
+
+      final result = buffer.toString().trim();
+      return result.isEmpty
+          ? 'Belum ada jawaban yang bisa ditampilkan.'
+          : result;
     } on FormatException {
       return 'Format respons dari server AI tidak valid.';
     }
