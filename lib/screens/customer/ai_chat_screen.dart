@@ -1,111 +1,181 @@
 import 'package:flutter/material.dart';
 
+import '../../services/ai_trip_service.dart';
+
+class _ChatMessage {
+  final String text;
+  final bool isUser;
+
+  const _ChatMessage({required this.text, required this.isUser});
+}
+
 class AiChatScreen extends StatefulWidget {
-  final String tripTitle;
-  const AiChatScreen({super.key, required this.tripTitle});
+  final String? tripContext;
+
+  const AiChatScreen({super.key, this.tripContext});
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
 }
 
 class _AiChatScreenState extends State<AiChatScreen> {
-  final TextEditingController _chatController = TextEditingController();
-  final List<Map<String, String>> _messages = [];
+  final TextEditingController _controller = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final AiTripService _aiTripService = AiTripService();
+
+  final List<_ChatMessage> _messages = [
+    const _ChatMessage(
+      text:
+          'Halo! Aku asisten perjalanan BNW Mobile. Tanya apa saja seputar rekomendasi itinerary, jadwal trip, persiapan barang bawaan, atau alur pemesanan.',
+      isUser: false,
+    ),
+  ];
+
+  bool _isSending = false;
+
+  static const List<String> _quickPrompts = [
+    'Rekomendasi itinerary 2 hari',
+    'Barang bawaan wajib untuk trip',
+    'Cara cek status pembayaran & tiket',
+  ];
 
   @override
-  void initState() {
-    super.initState();
-    _messages.add({
-      'sender': 'ai',
-      'text': 'Hi Kayla! 🌺 I am your AI Travel Assistant. Want to know more about ${widget.tripTitle}?'
-    });
-    _messages.add({
-      'sender': 'ai',
-      'text': 'You can ask me about the itinerary, weather, what to bring, or photo spot recommendations!'
+  void dispose() {
+    _controller.dispose();
+    _scrollController.dispose();
+    _aiTripService.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
     });
   }
 
-  void _sendMessage() {
-    if (_chatController.text.trim().isNotEmpty) {
-      final userText = _chatController.text.trim();
-      setState(() {
-        _messages.add({'sender': 'user', 'text': userText});
-        _chatController.clear();
-      });
+  Future<void> _sendMessage([String? presetText]) async {
+    final text = (presetText ?? _controller.text).trim();
+    if (text.isEmpty || _isSending) return;
 
-      // Dummy AI Reply
-      Future.delayed(const Duration(seconds: 1), () {
-        setState(() {
-          _messages.add({
-            'sender': 'ai',
-            'text': 'That is a great question! ${widget.tripTitle} features breathtaking views, comfortable pacing, and amazing photo spots for your summer feed. ✨ Let me know if you need specific tips!'
-          });
-        });
-      });
+    if (presetText == null) {
+      _controller.clear();
     }
+
+    setState(() {
+      _messages.add(_ChatMessage(text: text, isUser: true));
+      _isSending = true;
+    });
+    _scrollToBottom();
+
+    late final String reply;
+    try {
+      reply = await _aiTripService.generateReply(
+        prompt: text,
+        tripContext: widget.tripContext,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('AI chat request failed: $error\n$stackTrace');
+      reply = 'Maaf, terjadi kesalahan saat menghubungi layanan AI. Coba lagi.';
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      _messages.add(_ChatMessage(text: reply, isUser: false));
+      _isSending = false;
+    });
+    _scrollToBottom();
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primaryColor = theme.colorScheme.primary;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF7DF),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 1,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFF164C55), size: 20),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: const BoxDecoration(color: Color(0xFFFFD1DC), shape: BoxShape.circle),
-              child: const Icon(Icons.smart_toy_rounded, color: Color(0xFFF5427D), size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'AI Assistant',
-                style: const TextStyle(color: Color(0xFF164C55), fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-            ),
-          ],
-        ),
-      ),
+      appBar: AppBar(title: const Text('AI Trip Assistant')),
       body: Column(
         children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: Row(
+              children: _quickPrompts.map((prompt) {
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ActionChip(
+                    label: Text(prompt),
+                    onPressed: _isSending ? null : () => _sendMessage(prompt),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.all(20),
-              itemCount: _messages.length,
+              controller: _scrollController,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              itemCount: _messages.length + (_isSending ? 1 : 0),
               itemBuilder: (context, index) {
-                final msg = _messages[index];
-                final isAi = msg['sender'] == 'ai';
-                return Align(
-                  alignment: isAi ? Alignment.centerLeft : Alignment.centerRight,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
-                    decoration: BoxDecoration(
-                      color: isAi ? Colors.white : const Color(0xFFF5427D),
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(20),
-                        topRight: const Radius.circular(20),
-                        bottomLeft: isAi ? const Radius.circular(4) : const Radius.circular(20),
-                        bottomRight: isAi ? const Radius.circular(20) : const Radius.circular(4),
+                if (_isSending && index == _messages.length) {
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
                       ),
-                      boxShadow: [
-                        BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5, offset: const Offset(0, 2)),
-                      ],
+                      decoration: BoxDecoration(
+                        color: theme.cardColor,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          SizedBox(width: 10),
+                          Text('Menyiapkan jawaban...'),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final msg = _messages[index];
+                return Align(
+                  alignment: msg.isUser
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: Container(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.78,
+                    ),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: msg.isUser ? primaryColor : theme.cardColor,
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
-                      msg['text']!,
+                      msg.text,
                       style: TextStyle(
-                        fontSize: 14,
-                        color: isAi ? const Color(0xFF164C55) : Colors.white,
-                        height: 1.4,
+                        color: msg.isUser
+                            ? theme.colorScheme.onPrimary
+                            : theme.textTheme.bodyMedium?.color,
                       ),
                     ),
                   ),
@@ -113,38 +183,31 @@ class _AiChatScreenState extends State<AiChatScreen> {
               },
             ),
           ),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _chatController,
-                    decoration: InputDecoration(
-                      hintText: 'Type your message...',
-                      hintStyle: const TextStyle(fontSize: 14),
-                      filled: true,
-                      fillColor: const Color(0xFFFFF7DF),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendMessage(),
+                      decoration: const InputDecoration(
+                        hintText: 'Tanya soal trip, jadwal, atau packing...',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
                     ),
-                    onSubmitted: (_) => _sendMessage(),
                   ),
-                ),
-                const SizedBox(width: 12),
-                GestureDetector(
-                  onTap: _sendMessage,
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: const BoxDecoration(color: Color(0xFFF5427D), shape: BoxShape.circle),
-                    child: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _isSending ? null : () => _sendMessage(),
+                    icon: const Icon(Icons.send_rounded),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

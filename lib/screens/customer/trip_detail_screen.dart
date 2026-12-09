@@ -122,7 +122,12 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => AiChatScreen(tripTitle: trip['title']),
+                builder: (context) => AiChatScreen(
+                  tripContext:
+                      'Nama trip: ${trip['title'] ?? 'Trip'}\n'
+                      'Lokasi: ${trip['location'] ?? 'Tidak diketahui'}\n'
+                      'Harga: ${trip['price'] ?? 'Tidak diketahui'}',
+                ),
               ),
             );
           },
